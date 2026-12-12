@@ -10,14 +10,6 @@ export const STATE_META: Record<State, { label: string; color: string; rgb: stri
   2: { label: '完了', color: 'var(--state-done)', rgb: '82,121,107' },
 }
 
-/**
- * 旧: 左端カラーバー用クラス。新デザインでは状態バッジに一本化したため無効化。
- * 呼び出し側の互換のため空文字を返す。
- */
-export function stateBarClass(_state: State): string {
-  return ''
-}
-
 /** ドットだけの軽量表示(ダッシュボードなど狭い場所用)。 */
 export function StateDot({
   state,
