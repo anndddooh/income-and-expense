@@ -6,10 +6,9 @@ import type { FieldValues, Path, UseFormSetError } from 'react-hook-form'
  * DRFは { field: ["メッセージ1", "メッセージ2"], non_field_errors: [...] } を返す。
  * 既知のフィールドならそこに、未知フィールドはフォーム全体のエラー (戻り値) で返す。
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function applyServerErrors(
+export function applyServerErrors<T extends FieldValues>(
   err: unknown,
-  setError: UseFormSetError<any>,
+  setError: UseFormSetError<T>,
   knownFields: readonly string[]
 ): string | null {
   type AxiosLike = {
@@ -27,7 +26,7 @@ export function applyServerErrors(
     for (const [key, value] of Object.entries(record)) {
       const msg = Array.isArray(value) ? value.join(' ') : String(value)
       if (knownSet.has(key)) {
-        setError(key as Path<FieldValues>, { type: 'server', message: msg })
+        setError(key as Path<T>, { type: 'server', message: msg })
       } else {
         rootMessage = rootMessage ? `${rootMessage}\n${msg}` : msg
       }

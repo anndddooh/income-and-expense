@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# VPS（Dokku ホスト）上の 3 アプリの日次 DB バックアップが今日成功したかを確かめ、
+# VPS（Dokku ホスト）上の 3 アプリと saikyo（Cloudflare Workers）の日次 DB バックアップが今日成功したかを確かめ、
 # 確認できないアプリがあれば LINE（公式アカウント「サーバー通知」）に知らせる。
 #
 # 置き場所: /usr/local/bin/backup-check.sh（この控えは income-and-expense リポジトリの tools/）
 # 実行: root の crontab で毎日 04:45 JST（45 19 * * * UTC）。各アプリのバックアップより後、
 #       cardfolio の相場取得（05:00 JST）より前。
-# 設定: /root/.line-notify.env（root のみ読める）に LINE_CHANNEL_ACCESS_TOKEN と LINE_TO_USER_ID。
+# 設定: /root/.line-notify.env（root のみ読める）に LINE_CHANNEL_ACCESS_TOKEN と LINE_TO_USER_ID、
+#       SAIKYO_BACKUP_STATUS_TOKEN（saikyo の backup-status 用）。
 # 記録: /var/log/backup-check.log
 #
 # 使い方:
@@ -84,6 +85,26 @@ else:
   return 1
 }
 
+# saikyo は Cloudflare Workers の Cron（03:30 JST）で R2 に保存する。
+# 監視用エンドポイントの最後の成功時刻（UTC）が今日の日付かで確かめる。
+check_saikyo() {
+  # shellcheck disable=SC1090
+  . "$ENV_FILE"
+  local out
+  if ! out=$(curl -fsS -m 20 -H "Authorization: Bearer ${SAIKYO_BACKUP_STATUS_TOKEN:-}" \
+      https://saikyo.annndddddooooooo.workers.dev/api/internal/backup-status 2>&1); then
+    echo "saikyo: バックアップ状況を取得できませんでした（${out:0:200}）"
+    return 1
+  fi
+  if echo "$out" | grep -q "\"lastSuccessAt\":\"${TODAY_ISO}T"; then
+    return 0
+  fi
+  local last
+  last=$(echo "$out" | grep -o '"lastSuccessAt":"[^"]*"' | cut -d'"' -f4)
+  echo "saikyo: 今日のバックアップがありません（最後の成功: ${last:-記録なし}）"
+  return 1
+}
+
 main() {
   if [ "${1:-}" = "--test" ]; then
     send_line "【サーバー通知】テストです。DB バックアップの見張りから LINE に届くことを確かめています。"
@@ -95,9 +116,10 @@ main() {
   msg=$(check_log rentalist /var/log/rentalist-backup.log) || problems+=("$msg")
   msg=$(check_log income-and-expense /var/log/income-and-expense-backup.log) || problems+=("$msg")
   msg=$(check_cardfolio) || problems+=("$msg")
+  msg=$(check_saikyo) || problems+=("$msg")
 
   if [ ${#problems[@]} -eq 0 ]; then
-    log "OK: 3 アプリとも今日のバックアップを確認しました"
+    log "OK: 4 アプリとも今日のバックアップを確認しました"
     return
   fi
 
