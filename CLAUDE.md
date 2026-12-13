@@ -25,7 +25,12 @@
 - 原則: 検証ブランチ → ステージング/プレビュー、`main` → 本番。両者を分離し、検証が本番データ・本番URLを汚さないようにする
 
 <!-- BEGIN claude-knowledge (distill 自動管理 / この外側は温存) -->
-## 既知の決定・ハマり所（自動蒸留 / 2026-11-13 更新）
+## 既知の決定・ハマり所（自動蒸留 / 2026-11-22 更新）
+- **バックエンドは Django 5.2 LTS / Python 3.12（Ver3.9 から）**: 手元の `django_env` venv は Python 3.9 のため Django 5.2 は動かない。検証は Python 3.12 の別 venv で行う。`django-heroku`・`dj-static` は廃止済みで、DB・静的ファイル・ログ（INFO）の設定は `config/settings/production.py` に直接書く。
+- **CSS に存在しない `.map` 参照（`sourceMappingURL`）を残さない**: collectstatic が失敗し本番ビルドが止まる。旧画面のログアウトは Django 5 で GET 不可のため POST フォーム。
+- **Dependabot はアラート + 自動 PR の両方が有効**（2026-11-21 に全リポジトリで有効化）。Ver3.10 で未解決アラートは 0 件。PR は main 向けだが直接マージせず、作業ブランチ → develop → main で取り込む（main 反映で自動クローズ）。届いた PR はその都度判断する。
+- **未使用の flatpickr 同梱ソースは削除済み**（`static/income_and_expense/flatpickr/`、旧テンプレートは CDN 読み込み）。shadcn 内 ts-morph 由来の minimatch は `frontend/package.json` の `overrides`（11 系）で固定しているので、外すとアラートが再発する。
+- **本番リリース前に手動で `backup_db` を取る**（スキーマ変更なしでも念のため）。
 - **本番への単発操作は `dokku run`**: `ssh dokku@167.172.65.18 run income-and-expense python manage.py shell < script.py` は標準入力が届かず**黙って何も実行されない**。スクリプトは引数で渡し（コンテナ側で引用符が二重評価されるためコード中のダブルクォート不可）、実行後は読み取り専用クエリで結果を確認する。
 - **過去月にはデフォルト収入/支出を追加できない**（`api_views.py` の `_can_add_default`、仕様）。過去月への補正は本番 Django shell でガードのみ外して `add_defaults` 相当を呼ぶ（同名項目はスキップされる）。
 - **本番 SSH の鍵はパスフレーズ付き**: ssh-agent 未登録だと `Permission denied (publickey)`。ユーザーに端末で `ssh-add --apple-use-keychain ~/.ssh/id_ed25519` してもらう（パスフレーズはチャットに貼らせない）。
