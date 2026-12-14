@@ -3,7 +3,7 @@ beautifulsoup4==4.15.0
 boto3==1.44.9
 botocore==1.44.9
 dj-database-url==3.1.2
-Django==5.2.19
+Django==5.2.20
 django-bootstrap-modal-forms==3.0.5
 django-bootstrap4==26.3
 django-cors-headers==4.9.0
