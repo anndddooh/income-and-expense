@@ -25,7 +25,9 @@
 - 原則: 検証ブランチ → ステージング/プレビュー、`main` → 本番。両者を分離し、検証が本番データ・本番URLを汚さないようにする
 
 <!-- BEGIN claude-knowledge (distill 自動管理 / この外側は温存) -->
-## 既知の決定・ハマり所（自動蒸留 / 2026-11-22 更新）
+## 既知の決定・ハマり所（自動蒸留 / 2026-12-18 更新）
+- **編集フォームは値が揃ってから描画する**: 初期値で出して API 応答後に入れ直すと「コンボボックスが遅れて変わる」見え方になる。一覧のキャッシュ行（`frontend/src/lib/query-cache.ts`）で即時復元し、データが無いとき（URL 直接アクセス）は `FormSkeleton.tsx` を出して一度だけ復元する（支出・収入・デフォルト支出・デフォルト収入・ローンの 5 フォーム）。新しい編集フォームも同じパターンにする。支払方法リストは `AppLayout.tsx` で先読み、iOS は `MainTabView` で支払方法・テンプレートを先読み。
+- **未コミット変更でブランチを切り替えられないときは別 worktree で作業する**: `git branch -d` は現在のブランチ基準で判定するため、develop 取り込み済みでも拒否される（develop に含まれることを確認して削除）。
 - **バックエンドは Django 5.2 LTS / Python 3.12（Ver3.9 から）**: 手元の `django_env` venv は Python 3.9 のため Django 5.2 は動かない。検証は Python 3.12 の別 venv で行う。`django-heroku`・`dj-static` は廃止済みで、DB・静的ファイル・ログ（INFO）の設定は `config/settings/production.py` に直接書く。
 - **CSS に存在しない `.map` 参照（`sourceMappingURL`）を残さない**: collectstatic が失敗し本番ビルドが止まる。旧画面のログアウトは Django 5 で GET 不可のため POST フォーム。
 - **Dependabot はアラート + 自動 PR の両方が有効**（2026-11-21 に全リポジトリで有効化）。Ver3.10 で未解決アラートは 0 件。PR は main 向けだが直接マージせず、作業ブランチ → develop → main で取り込む（main 反映で自動クローズ）。届いた PR はその都度判断する。
@@ -34,6 +36,7 @@
 - **本番への単発操作は `dokku run`**: `ssh dokku@167.172.65.18 run income-and-expense python manage.py shell < script.py` は標準入力が届かず**黙って何も実行されない**。スクリプトは引数で渡し（コンテナ側で引用符が二重評価されるためコード中のダブルクォート不可）、実行後は読み取り専用クエリで結果を確認する。
 - **過去月にはデフォルト収入/支出を追加できない**（`api_views.py` の `_can_add_default`、仕様）。過去月への補正は本番 Django shell でガードのみ外して `add_defaults` 相当を呼ぶ（同名項目はスキップされる）。
 - **本番 SSH の鍵はパスフレーズ付き**: ssh-agent 未登録だと `Permission denied (publickey)`。ユーザーに端末で `ssh-add --apple-use-keychain ~/.ssh/id_ed25519` してもらう（パスフレーズはチャットに貼らせない）。
+- **TestFlight は 90 日で失効する**: 復旧は Xcode Cloud で `main` を「ビルドを開始」するだけ（ビルド番号上げ不要）。「使用許諾契約を確認」で止まったら、App Store Connect の「ビジネス」ではなく developer.apple.com/account の Developer Program 使用許諾契約に同意する（バナーが出ないときはサインインし直す）。次回の失効前リマインドは 2027-01-09 に予定タスク登録済み。
 - **デプロイは push で自動化されている**: フロント(Cloudflare)・iOS(Xcode Cloud)・バック(Dokku リモートへの push)いずれも push で自動ビルド・デプロイが走る。ただし**バックエンドは GitHub への push では反映されず、Dokku リモートへの push（本番 `git push dokku main`、ステージング `git push dokku-staging develop:main`）を手動で行う必要がある**（Ver3.7 で抜けて本番が 2026-07 のまま残っていた。Ver3.8 で反映）。GitHub Actions が無いからと「CI 無し・手動 `wrangler deploy` 必要」と誤認しない（上の TODO はこの自動化に加えて、検証ブランチ用の**別ステージング**を整備する話）。
 - **ブランチ運用**: 作業ブランチ → develop へ `--no-ff` マージ → push（自動ビルドでステージング確認）→ 承認後 develop → main + タグ（`Ver3.x` 系）。**タグを打ったら `origin` に push する**（`git push origin main` と `git push origin <tag>`。push で本番の自動デプロイが走る）。**バックエンドに変更があるリリースでは続けて `git push dokku main` も行い**、本番 API の応答で反映を確かめる。手元から ssh で `dokku run` するときは `ssh -n` を付ける（付けないと標準入力待ちで終わらないことがある）。
 - **App Store Connect アップロードは iOS 26 SDK 必須 → Xcode Cloud のみ有効**: Xcode 15.2 (iOS 17.2 SDK) から直接アップロードすると `"built with the iOS 17.2 SDK. All iOS and iPadOS apps must be built with the iOS 26 SDK or later"` エラーになる。Xcode 26 は macOS Sonoma 以降が必要（MacBook Pro 2017 は Ventura が上限）→ Xcode Cloud 経由のみ。USB 実機デバッグも同様に DDI ミスマッチで不可。
